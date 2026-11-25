@@ -20,10 +20,12 @@ export function rhythmPassage(
   score: Score,
   span: { start: number; end: number | null } | null,
   exercise: RhythmExercise,
+  /** Every value at twice its length: a simpler rhythm for a faster tempo (lilyjs `doubled`). */
+  doubled = false,
 ): RhythmPassage | null {
   if (!span) return null
   try {
-    const study = rhythmStudy(score, { from: span.start, to: span.end ?? span.start }, exercise)
+    const study = rhythmStudy(score, { from: span.start, to: span.end ?? span.start }, exercise, doubled ? { doubled: true } : {})
     return { source: study.source, label: study.label, warnings: study.warnings, alerts: study.alerts }
   } catch (err) {
     console.error('rhythm study failed', err)

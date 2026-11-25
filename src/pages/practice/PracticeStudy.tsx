@@ -28,6 +28,8 @@ const STUDIES: ReadonlyArray<{ id: string; name: string; study: Study }> = [
  */
 export default function PracticeStudy({ score, span }: Props) {
   const [chosen, setChosen] = useState<string | null>(null)
+  // "Double the values" (USER 2026-11-25, as in Nota): one toggle for every rhythm, kept across studies.
+  const [doubled, setDoubled] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
   const chip = useRef<HTMLButtonElement>(null)
   const pie = useRef<PieMenu | null>(null)
@@ -44,8 +46,8 @@ export default function PracticeStudy({ score, span }: Props) {
   const study = STUDIES.find((s) => s.id === chosen) ?? null
   const passage = useMemo(() => {
     if (!study) return null
-    return study.study === 'open-strings' ? openStringPassage(score, span) : rhythmPassage(score, span, study.study)
-  }, [study, score, span])
+    return study.study === 'open-strings' ? openStringPassage(score, span) : rhythmPassage(score, span, study.study, doubled)
+  }, [study, score, span, doubled])
 
   const open = () => {
     if (!span || !chip.current || !anchor.current) return
@@ -74,6 +76,17 @@ export default function PracticeStudy({ score, span }: Props) {
         >
           {study ? study.name : 'Practice'} ▾
         </button>
+        {study && study.study !== 'open-strings' && (
+          <button
+            type="button"
+            aria-pressed={doubled}
+            onClick={() => setDoubled((d) => !d)}
+            title="Double the values: a simpler rhythm for a faster tempo"
+            className={`rounded-lg border px-2 py-1 transition ${doubled ? 'border-purple-400 bg-purple-500/25 text-white' : 'border-gray-600 hover:border-gray-400'}`}
+          >
+            ×2
+          </button>
+        )}
         {study && (
           <button type="button" onClick={() => setChosen(null)} className="text-xs text-gray-400 hover:text-gray-200" title="Hide the study">
             ✕

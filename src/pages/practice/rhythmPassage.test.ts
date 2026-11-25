@@ -21,6 +21,18 @@ describe('rhythmPassage', () => {
     expect(passage?.source).toContain("b''4")
   })
 
+  test("two fast, one slow: four notes a 3/4 bar, the fast pair moving (Klein's four-note pattern)", () => {
+    const passage = rhythmPassage(score, { start: 1, end: 1 }, { kind: 'two-fast-one-slow' })
+    expect(passage?.source.match(/\\new Staff/g)).toHaveLength(4)
+    expect(passage?.source.replace(/\s+/g, ' ')).toContain("\\time 3/4 c''8[ d''8] e''4 f''4 |")
+  })
+
+  test('double the values: every value at twice its length', () => {
+    const passage = rhythmPassage(score, { start: 1, end: 1 }, { kind: 'two-fast-one-slow' }, true)
+    expect(passage?.label).toStartWith('Two fast, one slow (doubled)')
+    expect(passage?.source.replace(/\s+/g, ' ')).toContain("\\time 3/2 c''4 d''4 e''2 f''2 |")
+  })
+
   test('every exercise answers, and no range is nothing', () => {
     for (const { exercise } of RHYTHM_EXERCISES) expect(rhythmPassage(score, { start: 1, end: 2 }, exercise)?.source).toContain('\\new Staff')
     expect(rhythmPassage(score, null, RHYTHM_EXERCISES[0]!.exercise)).toBeNull()
