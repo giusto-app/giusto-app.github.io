@@ -6,7 +6,7 @@
       "name": "app-violin",
       "dependencies": {
         "abcjs": "^6.7.0",
-        "lilyjs": "npm:@marcmouries/lilyjs@^0.85.1",
+        "lilyjs": "npm:@marcmouries/lilyjs@^0.86.0",
         "pitchy": "^4.1.0",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
@@ -90,7 +90,7 @@
 
     "js-tokens": ["js-tokens@4.0.0", "", {}, "sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ=="],
 
-    "lilyjs": ["@marcmouries/lilyjs@0.85.1", "https://npm.pkg.github.com/download/@marcmouries/lilyjs/0.85.1/cb7c61059a13dc87db154a1ae4a1698c7f6198bc", { "dependencies": { "@codemirror/commands": "^6.11.0", "@codemirror/language": "^6.12.4", "@codemirror/state": "6.7.4", "@codemirror/view": "6.41.1", "react": "^18.3.1", "react-dom": "^18.3.1" } }, "sha512-7pzZ04xR+RjTgmlJ+ccsOJfHJKYf4PkA+UxJCugDH+wC7FPMlaT8wrob7itWwZpTPt1/YVnnCo4c874YQ48TCg=="],
+    "lilyjs": ["@marcmouries/lilyjs@0.86.0", "https://npm.pkg.github.com/download/@marcmouries/lilyjs/0.86.0/2ad3e3d5820a63c06c50dd33bfcf21e566058ef7", { "dependencies": { "@codemirror/commands": "^6.11.0", "@codemirror/language": "^6.12.4", "@codemirror/state": "6.7.4", "@codemirror/view": "6.41.1", "react": "^18.3.1", "react-dom": "^18.3.1" } }, "sha512-XwGupe+f+1eW73tB9y5Hd0xdYs9iD15bpZAZ4L/M6HZ8TzuKw2YgJTiTpWTg8aP23qFEEAZVCoap4nxusPzYHg=="],
 
     "loose-envify": ["loose-envify@1.4.0", "", { "dependencies": { "js-tokens": "^3.0.0 || ^4.0.0" }, "bin": { "loose-envify": "cli.js" } }, "sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q=="],
 
