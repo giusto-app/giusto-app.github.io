@@ -21,16 +21,12 @@ describe('rhythmPassage', () => {
     expect(passage?.source).toContain("b''4")
   })
 
-  test("two fast, one slow: four notes a 3/4 bar, the fast pair moving (Klein's four-note pattern)", () => {
-    const passage = rhythmPassage(score, { start: 1, end: 1 }, { kind: 'two-fast-one-slow' })
-    expect(passage?.source.match(/\\new Staff/g)).toHaveLength(4)
-    expect(passage?.source.replace(/\s+/g, ' ')).toContain("\\time 3/4 c''8[ d''8] e''4 f''4 |")
-  })
-
+  // lilyJS 0.87.0 removed "Two fast, one slow": it is the Nth note long drill.
   test('double the values: every value at twice its length', () => {
-    const passage = rhythmPassage(score, { start: 1, end: 1 }, { kind: 'two-fast-one-slow' }, true)
-    expect(passage?.label).toStartWith('Two fast, one slow (doubled)')
-    expect(passage?.source.replace(/\s+/g, ' ')).toContain("\\time 3/2 c''4 d''4 e''2 f''2 |")
+    const passage = rhythmPassage(score, { start: 1, end: 1 }, { kind: 'dotted', pattern: 'long-short' }, true)
+    expect(passage?.label).toStartWith('Long-short (doubled)')
+    expect(passage?.source.replace(/\s+/g, ' ')).toContain("\\time 4/4 c''4 d''4 e''4 f''4 |")
+    expect(passage?.source.replace(/\s+/g, ' ')).toContain("\\time 4/4 c''4. d''8 e''4. f''8 |")
   })
 
   test('every exercise answers, and no range is nothing', () => {
