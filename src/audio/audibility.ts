@@ -20,6 +20,7 @@
 // just silence and nothing is reported.
 
 import { getOutputAnalyser, peekAudioContext } from './audioContext'
+import { recoverContext } from './audioRecovery'
 
 export type AudibilityIssue = 'blocked' | 'interrupted' | 'silent'
 
@@ -134,19 +135,53 @@ function tick(): void {
 
   const before = state.issue
   state = nextAudibilityState(state, sample)
-  if (state.issue !== before) emit(state.issue)
+  if (state.issue !== before) {
+    // Parked while the page is in view (e.g. the laptop slept with the tab
+    // open): no visibility event will come, so try once from here.
+    if (state.issue === 'blocked') recoverPlayback()
+    emit(state.issue)
+  }
+}
+
+/** Something should be sounding: make sure the context is actually running. */
+function recoverPlayback(): void {
+  const ctx = peekAudioContext()
+  if (claims.size === 0 || ctx === null || document.hidden) return
+  void recoverContext(ctx)
+}
+
+// Coming back to the page, plus the next tap or key press for browsers that
+// refuse to resume without a gesture. Only attached while something plays.
+function listenForReturn(): void {
+  if (typeof document === 'undefined') return
+  document.addEventListener('visibilitychange', recoverPlayback)
+  window.addEventListener('pageshow', recoverPlayback)
+  window.addEventListener('focus', recoverPlayback)
+  window.addEventListener('pointerup', recoverPlayback, true)
+  window.addEventListener('keydown', recoverPlayback, true)
+}
+
+function stopListeningForReturn(): void {
+  if (typeof document === 'undefined') return
+  document.removeEventListener('visibilitychange', recoverPlayback)
+  window.removeEventListener('pageshow', recoverPlayback)
+  window.removeEventListener('focus', recoverPlayback)
+  window.removeEventListener('pointerup', recoverPlayback, true)
+  window.removeEventListener('keydown', recoverPlayback, true)
 }
 
 function startMonitor(): void {
   if (timer !== null) return
   state = initialAudibilityState(Date.now())
   timer = setInterval(tick, POLL_MS)
+  listenForReturn()
 }
 
 function stopMonitor(): void {
   if (timer === null) return
   clearInterval(timer)
   timer = null
+  stopListeningForReturn()
   samples = null
   const had = state.issue
   state = initialAudibilityState(Date.now())

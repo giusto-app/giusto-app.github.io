@@ -47,11 +47,15 @@ export function useDrone() {
 
   const sourcesRef = useRef<DroneSource[]>([])
   const gainRef    = useRef<GainNode | null>(null)
+  const fadeOutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // -------------------------------------------------------------------------
   // Stop
   // -------------------------------------------------------------------------
   const stopOscillators = useCallback(() => {
+    // A fade-out still pending would otherwise fire later and silence a drone
+    // restarted in the meantime.
+    clearTimeout(fadeOutRef.current)
     releasePlayback('drone')
     stopDroneSources(sourcesRef.current)
     sourcesRef.current = []
@@ -125,7 +129,8 @@ export function useDrone() {
       if (prev.active) {
         if (gainRef.current) {
           gainRef.current.gain.linearRampToValueAtTime(0, getAudioContext().currentTime + 0.08)
-          setTimeout(stopOscillators, 100)
+          clearTimeout(fadeOutRef.current)
+          fadeOutRef.current = setTimeout(stopOscillators, 100)
         } else {
           stopOscillators()
         }
