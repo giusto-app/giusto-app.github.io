@@ -5,7 +5,7 @@ import NoteDisplay from '../../components/NoteDisplay'
 import CentsDisplay from '../../components/CentsDisplay'
 import FrequencyDisplay from '../../components/FrequencyDisplay'
 import { useIsActiveTab } from '../../activeTab'
-import { TEMPERAMENTS, type TemperamentKey } from '../../utils/temperaments'
+import { REFERENCE_PITCH_CLASS, temperamentLabel, temperamentOffsets, type TemperamentKey } from '../../utils/temperaments'
 import { type ConcertPitchHz } from '../../utils/concertPitch'
 import { getResonanceString } from '../../utils/noteUtils'
 import { INSTRUMENTS, INSTRUMENT_KEYS, loadInstrument, saveInstrument, type InstrumentKey } from '../../utils/instruments'
@@ -16,11 +16,13 @@ interface TunerTabProps {
   concertPitch: ConcertPitchHz
   /** Choosing an instrument applies the temperament it plays in. */
   onTemperamentChange: (key: TemperamentKey) => void
+  /** Pitch class of a drone sounding in another tab, or null. */
+  droneTonic: number | null
 }
 
 type TunerMode = 'strings' | 'play'
 
-export default function TunerTab({ temperamentKey, concertPitch, onTemperamentChange }: TunerTabProps) {
+export default function TunerTab({ temperamentKey, concertPitch, onTemperamentChange, droneTonic }: TunerTabProps) {
   const { note, listeningState, errorMessage, start, stop, setTemperament, setConcertPitch } = usePitchDetection()
   const [instrumentKey, setInstrumentKey] = useState<InstrumentKey>(loadInstrument)
   const [mode, setMode] = useState<TunerMode>('strings')
@@ -42,10 +44,14 @@ export default function TunerTab({ temperamentKey, concertPitch, onTemperamentCh
     setMode('strings')
   }
 
+  // Pure intervals are built on the drone's note when one plays, otherwise on A.
+  const tonic = droneTonic ?? REFERENCE_PITCH_CLASS
+  const temperamentName = temperamentLabel(temperamentKey, tonic)
+
   // Sync temperament and concert pitch into the detection hook whenever they change
   useEffect(() => {
-    setTemperament(TEMPERAMENTS[temperamentKey].offsets)
-  }, [temperamentKey, setTemperament])
+    setTemperament(temperamentOffsets(temperamentKey, tonic))
+  }, [temperamentKey, tonic, setTemperament])
 
   useEffect(() => {
     setConcertPitch(concertPitch)
@@ -60,7 +66,7 @@ export default function TunerTab({ temperamentKey, concertPitch, onTemperamentCh
           Intonation Trainer
         </h1>
         <span className="text-xs text-gray-600 tabular-nums">
-          {TEMPERAMENTS[temperamentKey].label} · {concertPitch} Hz
+          {temperamentName} · {concertPitch} Hz
         </span>
       </header>
 
@@ -106,7 +112,7 @@ export default function TunerTab({ temperamentKey, concertPitch, onTemperamentCh
         </div>
         {mode === 'play' && (
           <p className="text-xs text-gray-500 text-center">
-            Playing in {TEMPERAMENTS[temperamentKey].label}
+            Playing in {temperamentName}
             {temperamentKey === instrument.playTemperament
               ? ` — recommended for ${instrument.label.toLowerCase()}`
               : ''}

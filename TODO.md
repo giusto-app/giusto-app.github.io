@@ -61,13 +61,10 @@ order of value:
 - [ ] **QA by ear** — bow each open string on a real instrument: is the detected string
       right, does the needle settle enough for the ±3 ¢ / 1 s hold, does the guidance read
       well (raise / lower / hold)?
-- [ ] **Key-relative Just and Pythagorean.** `src/utils/temperaments.ts` offsets are fixed
-      relative to C and never rotated. The intervals inside the table are pure, but the
-      whole table is anchored on C, not on the player's reference. Just puts A at
-      −15.6 ¢ (5:3 above C), so an open A tuned to 440 reads 15.6 ¢ sharp in Just mode,
-      and every note of a D-major scale is shifted the same way. Rotate the table so its
-      tonic sits at 0 ¢: the scale's root in Practice, the drone's pitch class when a
-      drone plays, A for the open-strings flow.
+- [x] **Key-relative temperaments** (2026-12-24). `temperamentOffsets(key, tonic)` rotates
+      the table so its tonic sits at 0 ¢: the drone's pitch class when a drone plays, else
+      the scale's root in Practice, else A. The label names the anchor ("Just on D"). Also
+      fixed the Just minor third (6:5), which had its sign flipped (−15.6 for +15.6 ¢).
 - [ ] **Grade notes against the scale's expected notes** (Practice → Pitch Practice).
       `NoteEvent` has no scale degree or target. Match each played note to the expected
       scale degree, so a wrong note is reported as wrong rather than graded against the

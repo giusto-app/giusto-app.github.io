@@ -6,11 +6,16 @@ import { type ConcertPitchHz } from '../../utils/concertPitch'
 
 interface DroneTabProps {
   concertPitch: ConcertPitchHz
+  /** The pitch class sounding, or null when the drone is off. */
+  onDroneTonicChange: (tonic: number | null) => void
 }
 
-export default function DroneTab({ concertPitch }: DroneTabProps) {
+export default function DroneTab({ concertPitch, onDroneTonicChange }: DroneTabProps) {
   const { droneState, toggle, setPitchClass, toggleInterval, setVolume, shiftOctave, setSoundType, stop } = useDrone()
   const isDroneTabActive = useIsActiveTab('drone')
+
+  const droneTonic = droneState.active ? droneState.pitchClass : null
+  useEffect(() => { onDroneTonicChange(droneTonic) }, [droneTonic, onDroneTonicChange])
 
   // Stop drone when tab unmounts
   useEffect(() => () => { stop() }, [stop])

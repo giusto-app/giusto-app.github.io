@@ -20,7 +20,7 @@ import {
   storeExercise,
   type ExerciseCatalogEntry,
 } from '../../hooks/useExerciseCatalog'
-import { TEMPERAMENTS, type TemperamentKey } from '../../utils/temperaments'
+import { REFERENCE_PITCH_CLASS, temperamentLabel, temperamentOffsets, type TemperamentKey } from '../../utils/temperaments'
 import { SCALES, type ScaleKey } from '../../utils/scaleDefinitions'
 import { type ConcertPitchHz } from '../../utils/concertPitch'
 
@@ -29,6 +29,10 @@ interface PracticeTabProps {
   onTemperamentChange: (key: TemperamentKey) => void
   concertPitch: ConcertPitchHz
   onSessionSaved: () => void  // navigate to Progress tab after save
+  /** Pitch class of the Drone tab's drone if it is still sounding, or null. */
+  otherDroneTonic: number | null
+  /** The pitch class this tab's drone is sounding, or null when off. */
+  onDroneTonicChange: (tonic: number | null) => void
 }
 
 export default function PracticeTab({
@@ -36,6 +40,8 @@ export default function PracticeTab({
   onTemperamentChange,
   concertPitch,
   onSessionSaved,
+  otherDroneTonic,
+  onDroneTonicChange,
 }: PracticeTabProps) {
   const [practiceMode, setPracticeMode] = useState<'pitch' | 'playAlong'>(() =>
     playAlongExerciseIdFromHash(window.location.hash) ? 'playAlong' : 'pitch',
@@ -54,6 +60,21 @@ export default function PracticeTab({
     recorderState, preCountdown, countdown, liveNote, session, errorMessage,
     startRecording, stopRecording, reset, cleanup,
   } = useSessionRecorder()
+
+  const ownDroneTonic = droneState.active ? droneState.pitchClass : null
+  useEffect(() => { onDroneTonicChange(ownDroneTonic) }, [ownDroneTonic, onDroneTonicChange])
+
+  // The note the temperament's pure intervals are built on: what the player
+  // hears (a drone), else the scale's root, else A in free play.
+  const scale = SCALES[scaleKey]
+  const scaleRoot = scale.midiNotes.length > 0 ? scale.midiNotes[0]! % 12 : null
+  const tonic = ownDroneTonic ?? otherDroneTonic ?? scaleRoot ?? REFERENCE_PITCH_CLASS
+  const temperamentName = temperamentLabel(
+    temperamentKey,
+    tonic,
+    // Spell it as the scale does: Db major is "on Db", not "on C#".
+    tonic === scaleRoot ? scale.label.split(' ')[0] : undefined,
+  )
 
   // Cleanup audio when tab unmounts
   useEffect(() => () => { cleanup(); droneStop() }, [cleanup, droneStop])
@@ -74,10 +95,7 @@ export default function PracticeTab({
   }, [scaleKey, concertPitch, dronePitchClass])
 
   function handleStart() {
-    // frequencyToNote needs concert pitch; pass it via the offsets-aware path
-    // by temporarily patching the offsets. Actually: pass concertPitch through
-    // the recorder so it's available during pitch detection.
-    startRecording(scaleKey, temperamentKey, TEMPERAMENTS[temperamentKey].offsets, duration, concertPitch)
+    startRecording(scaleKey, temperamentKey, temperamentOffsets(temperamentKey, tonic), duration, concertPitch)
   }
 
   function handleTemperamentChange(key: TemperamentKey) {
@@ -248,7 +266,7 @@ export default function PracticeTab({
           >
             <span>Temperament</span>
             <span className="flex items-center gap-1.5 normal-case tracking-normal font-normal text-gray-600">
-              {TEMPERAMENTS[temperamentKey].label}
+              {temperamentName}
               <svg width={12} height={12} viewBox="0 0 24 24" fill="none"
                 stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
                 className={`transition-transform duration-150 ${temperamentOpen ? 'rotate-180' : ''}`}>

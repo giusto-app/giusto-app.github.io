@@ -1,4 +1,6 @@
 // Cent deviations from Equal Temperament for each pitch class.
+// The tables below are written with C as the tonic. Never grade against one
+// directly: temperamentOffsets() moves it to the key being played.
 // Index: 0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=A#, 11=B
 export type TemperamentOffsets = readonly [
   number, number, number, number,
@@ -59,7 +61,7 @@ export const TEMPERAMENTS: Record<TemperamentKey, Temperament> = {
         0,      // C  — 1:1
       -29.328,  // C# — 25:24
         3.910,  // D  — 9:8
-      -15.641,  // D#/Eb — 6:5
+       15.641,  // D#/Eb — 6:5
       -13.686,  // E  — 5:4
        -1.955,  // F  — 4:3
        -9.776,  // F# — 45:32
@@ -96,3 +98,28 @@ export const TEMPERAMENTS: Record<TemperamentKey, Temperament> = {
 }
 
 export const TEMPERAMENT_KEYS: TemperamentKey[] = ['equal', 'pythagorean', 'just', 'meantone']
+
+/** A, the note players tune to: the anchor when no key or drone sets one. */
+export const REFERENCE_PITCH_CLASS = 9
+
+const TONIC_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const
+
+/**
+ * The temperament's offsets with its pure intervals built on `tonic` (0=C … 11=B).
+ * Still indexed by pitch class from C. The tonic itself sits at 0 ¢, i.e. at
+ * its equal-tempered pitch, which is also where the drone sounds it.
+ */
+export function temperamentOffsets(key: TemperamentKey, tonic: number): readonly number[] {
+  const { offsets } = TEMPERAMENTS[key]
+  return offsets.map((_, pitchClass) => offsets[(pitchClass - tonic + 12) % 12]!)
+}
+
+/** "Just on D". Equal temperament is the same from every note, so just "Equal". */
+export function temperamentLabel(
+  key: TemperamentKey,
+  tonic: number,
+  tonicName: string = TONIC_NAMES[tonic]!,
+): string {
+  const { label } = TEMPERAMENTS[key]
+  return key === 'equal' ? label : `${label} on ${tonicName}`
+}

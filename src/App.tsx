@@ -27,6 +27,10 @@ export default function App() {
   const [activeTab, setActiveTab]           = useState<AppTab>(() => tabFromHash(window.location.hash) ?? 'tuner')
   const [temperamentKey, setTemperamentKey] = useState<TemperamentKey>('equal')
   const [concertPitch, setConcertPitchState]= useState<ConcertPitchHz>(loadConcertPitch)
+  // Pitch class each tab's drone is sounding, null when off. Tabs stay mounted,
+  // so a drone left on still sets the key the other tabs grade against.
+  const [droneTabTonic, setDroneTabTonic]   = useState<number | null>(null)
+  const [practiceDroneTonic, setPracticeDroneTonic] = useState<number | null>(null)
   const [progressRefreshKey, setProgressRefreshKey] = useState(0)
   const [isDark, setIsDark]                 = useState(() => localStorage.getItem('giusto-theme') !== 'light')
 
@@ -76,10 +80,11 @@ export default function App() {
             temperamentKey={temperamentKey}
             concertPitch={concertPitch}
             onTemperamentChange={setTemperamentKey}
+            droneTonic={droneTabTonic ?? practiceDroneTonic}
           />
         </div>
         <div className={activeTab === 'drone'    ? 'block h-full' : 'hidden'}>
-          <DroneTab concertPitch={concertPitch} />
+          <DroneTab concertPitch={concertPitch} onDroneTonicChange={setDroneTabTonic} />
         </div>
         <div className={activeTab === 'practice' ? 'block h-full' : 'hidden'}>
           <PracticeTab
@@ -87,6 +92,8 @@ export default function App() {
             onTemperamentChange={setTemperamentKey}
             concertPitch={concertPitch}
             onSessionSaved={handleSessionSaved}
+            otherDroneTonic={droneTabTonic}
+            onDroneTonicChange={setPracticeDroneTonic}
           />
         </div>
         <div className={activeTab === 'learn'    ? 'block h-full' : 'hidden'}>
