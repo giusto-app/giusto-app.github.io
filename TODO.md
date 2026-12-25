@@ -16,6 +16,91 @@ backing pills keep their dark colours. Plan: `PLAN_LIGHT_MODE.md`.
 
 ---
 
+## 🟡 Drone silent after a break in Safari (fixed 2026-12-24, to confirm by ear)
+
+Safari can stop playing a page for good while it reports that all is well; even a reload stayed
+silent. Cause and workaround: `src/audio/outputChannel.ts`.
+
+- [ ] **Test by ear, on the live site**: leave the drone on in the regular Safari window for a
+      long break, come back, click once: it should sound. If it is silent, reload and press
+      play: that should sound too. Note which of the two failed, and the time.
+- [ ] The same test on an iPhone, locking the screen for the break.
+
+---
+
+## 🔴 Next Up — Memorize the Bach Presto by section (started 2026-12-24)
+
+Learn BWV 1001's Presto from memory, one musical section at a time: the title and bars are
+shown, a countdown, the player plays, and the app marks which bars did not come back. The
+20 sections are from Marc's `bwv1001-presto-practice-sections-v3.ly`.
+
+- [x] **MEM1 · Score**: `public/tunes/Bach-Presto-BWV-1001.ly`, self-contained; all 136 bars
+      match the practice edition's notes.
+- [x] **MEM2 · Sections and schedule**: `memoryPieces.ts`, `memoryPlan.ts` (+ tests). Three
+      new cards a day; two neighbouring sections graded Good open the join between them, then
+      each half, then the whole piece.
+- [x] **MEM3 · Recall check**: `recall.ts` (+ tests). Aligns the take with the score, so a
+      wrong note is wrong and a skipped bar does not spoil the bars after it. Each bar is
+      known, shaky or lost.
+- [x] **MEM4 · Fast notes** (2026-12-24): `audioAnalysis.ts` splits half steps and uses a 1024-sample
+      window. A level gate keeps mains hum from counting as notes or as playing.
+- [x] **MEM5 · Render a bar range** (2026-12-24): `LilyScore` passes `[first, last]`; lilyJS 0.87.1
+      corrected its published type to match.
+- [x] **MEM6 · Recorder** (2026-12-24): 3-second count-in, stops after 2.5 s of silence, uses the
+      app's concert pitch; Cancel or leaving the tab gives no result. `useMeasureRecorder.ts`,
+      `takeControl.ts` (+ tests).
+- [x] **MEM7 · Screens** (2026-12-24): `MemoryPieceView.tsx`, `MemorySession.tsx`, `memorySession.ts`
+      (+ tests); deep link `#learn/bach-presto`. A review date moves only when a card is due or
+      forgotten. Days now follow the player's own clock (they were UTC).
+- [x] **MEM8 · Browser check** (2026-12-24): a four-take session with synthesized sound, light and
+      dark, phone and desktop width, in Chrome; one take in Safari's engine.
+- [ ] **MEM9 · Real violin**: needs a recording of Marc playing bars 1–11, slowly and near tempo:
+      `bun run scripts/checkTake.ts <recording> 1-11` shows what the app heard, note by note. Every accuracy figure so far is from synthesized sound.
+- [ ] **MEM10 · Real practice session**: on the live site, open `#learn/bach-presto` and play a
+      few sections from memory on the violin. Does it stop when the playing stops, not before?
+      Are the bars it marks the ones that went wrong? Is the suggested grade fair?
+
+## 🔴 Next Up — Recording analysis off the main thread (planned 2026-12-24)
+
+Analyzing a take costs about 170 ms per 10 s recorded on an Intel i5 desktop, so about 1.4 s
+for a fast run of the whole Presto, and an estimated 6 s on a phone. The page freezes meanwhile.
+
+- [x] **RA1 · Background worker** (2026-12-24), in TypeScript: `src/workers/noteDetector.worker.ts`.
+- [x] **RA2 · Analyze while the player is playing** (2026-12-24): the microphone streams to the worker
+      (`capture.worklet.ts`), so there is no decoding or analysis left at the end.
+- [ ] **RA3 · Rust, only if phones are still too slow** after RA1 and RA2. Measure on a real
+      phone first. The hoped-for 2–4x is a guess, not yet tested. See `docs/WASM-FEASIBILITY.md`.
+
+## 🔵 Later — Could Giusto use Nota to read and draw scores? (added 2026-12-24)
+
+Marc doubts the current architecture suits memorizing other tunes, and wants Nota
+(`../nota`, his Rust engraver) investigated first. The section cards for catalog tunes
+(Phase 3 below) wait for NOTA4.
+
+From a first look at Nota's code (nothing run): its web package takes a font and a
+score's text (LilyPond, ABC or MusicXML) and returns one SVG per page. It marks each
+bar's `measure-area` and each system, as lilyJS does. Transposing works through a last line
+in the text (`% nota-view-transpose <steps> <semitones>`), and it draws in `currentColor`,
+so light and dark should mostly be CSS. Missing on the web: a bar range, a width, a time map,
+event ids on the notes, and the notes themselves. The engine can already give the notes
+(`music_service::model_json`), and Nota's apps turn that into lilyJS's `Score`
+(`src/apps/shared-ui/notaModel.ts`); the web package just does not expose it.
+The copy in `../nota/pkg` dates from 2026-12-04, so build a fresh one.
+
+- [ ] **NOTA1 · What memorizing any tune needs**: list it before choosing an engine: exact
+      bars (pickups, repeats), expected notes for `recall.ts`, drawing a bar range, sections,
+      where each tune's `.ly` comes from. Say what in today's design blocks it: catalog
+      tunes use notes.json, which has no bar lines, while the Presto reads a `.ly`.
+- [ ] **NOTA2 · Gap list**: every lilyJS function Giusto uses (`grep "from 'lilyjs'" src`)
+      against Nota: there, missing, or stays in lilyJS. Check whether Nota's `model_json`
+      can feed Giusto's lilyJS `Score` code.
+- [ ] **NOTA3 · Trial page**, outside the production path: Nota in the browser drawing the
+      Presto, bars 1–11 and a few catalog tunes. Compare with lilyJS: correctness, look,
+      light and dark, download size, time to draw on this Mac and on a phone, Safari included.
+- [ ] **NOTA4 · Decide with Marc**: replace lilyJS, use Nota only for drawing or only for
+      Learn, or stay. Then rewrite Phase 3 of `PLAN_PRACTICE_FEATURES.md` to match, and
+      write what Nota has to add as a prompt for the Nota project.
+
 ## 🔴 Next Up — Loop range on the score (planned 2026-10-30)
 
 Drag a loop range over the score and scrub a timeline, after Sightread's player.
@@ -145,7 +230,7 @@ Full decisions + phases: `PLAN_PRACTICE_FEATURES.md`.
 - [x] Phase 1: exercises-catalog.json pipeline (violin-music_private → violin-music.github.io) + Play-Along exercise picker (2026-07-15 — public-site push pending Marc's review)
 - [x] Phase 1b: curated existing Practice/*.ly + authored 6 new standards — Major/Minor Arpeggios & Major Scales (circle of fifths), Dominant 7ths (circle of fourths), Minuet in G (Petzold), Ode to Joy; catalog now 33 entries (2026-07-15 — public-site push pending Marc's review)
 - [x] Phase 2: Tempo Trainer — step-per-loop AND timed ramp, stepped-bars progress viz (2026-07-15)
-- [ ] Phase 3: Anki-style tune memorization in Learn tab — segment cards (4-bar + chained),
+- [ ] Phase 3 (**on hold until NOTA4**): Anki-style tune memorization in Learn tab — segment cards (4-bar + chained),
       self-graded, publish tune .ly in catalog. **Audited 2026-08-09: genuinely open.** The
       Learn tab's sectioned practice run is a within-session walkthrough, not segment cards —
       `addTune` is called with no label so every queued card is "Full tune", `LearnCard` has
