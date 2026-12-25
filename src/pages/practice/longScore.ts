@@ -22,3 +22,16 @@ export function viewBoxAspectRatio(viewBox: string | null): string | null {
   const [, , w, h] = parts as [number, number, number, number]
   return w > 0 && h > 0 ? `${w} / ${h}` : null
 }
+
+/** Screen px per viewBox unit of an A4 score (721 units) across the app's widest column. */
+const MAX_SCALE = 1.36
+
+/**
+ * The widest a score may be drawn, as a CSS length: a score on small paper (A6,
+ * say) would otherwise be stretched over the whole column, its notes twice the
+ * usual size. Null when the viewBox is missing or degenerate.
+ */
+export function scoreMaxWidth(viewBox: string | null): string | null {
+  if (!viewBoxAspectRatio(viewBox)) return null
+  return `${Math.round(Number(viewBox!.trim().split(/[\s,]+/)[2]) * MAX_SCALE)}px`
+}

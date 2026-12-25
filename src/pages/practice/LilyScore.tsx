@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useLightTheme } from '../../hooks/useLightTheme'
-import { viewBoxAspectRatio } from './longScore'
+import { scoreMaxWidth, viewBoxAspectRatio } from './longScore'
 import { createRenderWorker, renderMusicAsync, type LilyRenderWorker, type SystemTimeMap } from 'lilyjs'
 
 // Thin React wrapper around the modern lilyjs renderer (vendored bundle).
@@ -59,6 +59,15 @@ function wrapSystems(el: HTMLElement): void {
   }
 }
 
+/** Keep small paper at the size other scores have, centred (`scoreMaxWidth`). */
+function capWidths(el: HTMLElement): void {
+  for (const child of el.children) {
+    const svg = child.tagName.toLowerCase() === 'svg' ? child : child.querySelector('svg')
+    const max = scoreMaxWidth(svg?.getAttribute('viewBox') ?? null)
+    if (max) Object.assign((child as HTMLElement | SVGElement).style, { maxWidth: max, marginInline: 'auto' })
+  }
+}
+
 /** The app's one lilyjs render worker, started on first use. It is copied from
  *  the package into public/lilyjs/ by scripts/syncLilyjsFonts.ts. Null where
  *  workers are unavailable: renderMusicAsync then renders on the main thread. */
@@ -84,9 +93,11 @@ export default function LilyScore({ source, scoreIndex, title, width = 720, tran
     if (!el || !source.trim()) return
     // lilyjs reports the time map right after it puts the SVGs in place — on the
     // first render and on the font re-render — which is when to wrap them.
-    const timeMapped = split
-      ? (m: SystemTimeMap[]) => { wrapSystems(el); onTimeMap?.(m) }
-      : onTimeMap
+    const timeMapped = (m: SystemTimeMap[]) => {
+      if (split) wrapSystems(el)
+      capWidths(el)
+      onTimeMap?.(m)
+    }
     const options = {
       width, theme, onTimeMap: timeMapped,
       ...(startMeasure !== undefined && endMeasure !== undefined

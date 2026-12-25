@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { LONG_SCORE_BARS, splitsSystems, viewBoxAspectRatio } from './longScore'
+import { LONG_SCORE_BARS, splitsSystems, viewBoxAspectRatio, scoreMaxWidth } from './longScore'
 
 describe('longScore', () => {
   it('splits only scores longer than the threshold', () => {
@@ -13,5 +13,18 @@ describe('longScore', () => {
     expect(viewBoxAspectRatio('0,0,720,86')).toBe('720 / 86')
     expect(viewBoxAspectRatio('0 0 720 0')).toBeNull()
     expect(viewBoxAspectRatio(null)).toBeNull()
+  })
+})
+
+describe('scoreMaxWidth', () => {
+  it('leaves an A4 score the full column (978 px at its widest)', () => {
+    expect(parseInt(scoreMaxWidth('0 0 721.01 362.19')!)).toBeGreaterThanOrEqual(978)
+  })
+  it('holds A6 paper to about half of it', () => {
+    expect(scoreMaxWidth('0 0 358.52 609.18')).toBe('488px')
+  })
+  it('sets nothing without a usable viewBox', () => {
+    expect(scoreMaxWidth(null)).toBeNull()
+    expect(scoreMaxWidth('0 0 0 10')).toBeNull()
   })
 })
