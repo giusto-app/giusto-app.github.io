@@ -30,7 +30,7 @@ import {
   playAlongUrl,
 } from './playAlongLinks'
 import { getOutputNode, resumeAudioContext } from '../../audio/audioContext'
-import { claimPlayback, releasePlayback } from '../../audio/audibility'
+import { claimPlayback, releasePlayback, renewOutput } from '../../audio/audibility'
 import { PlaybackClock } from '../../audio/playbackClock'
 import { nextSection, resolveStartBeat, takeWindow, TakeTimeline, type Section } from '../../audio/section'
 import { playWoodblock } from '../../audio/woodblock'
@@ -507,6 +507,7 @@ export default function PracticePlayback({
     if (!schedule || schedule.totalBeats === 0) return
     stopPlayback()
     setTrainerCompleted(false)
+    renewOutput()
     const ctx = await resumeAudioContext()
     // Master bus, so the audibility monitor sees the backing, the drone and
     // the metronome (see audio/audibility.ts).

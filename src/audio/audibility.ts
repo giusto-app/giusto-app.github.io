@@ -19,8 +19,9 @@
 // A "claim" marks the spans where sound is expected. Without one, silence is
 // just silence and nothing is reported.
 
-import { getOutputAnalyser, peekAudioContext } from './audioContext'
+import { getOutputAnalyser, markAway, peekAudioContext, renewIfDead } from './audioContext'
 import { recoverContext } from './audioRecovery'
+import { FREEZE_MS } from './outputChannel'
 
 export type AudibilityIssue = 'blocked' | 'interrupted' | 'silent'
 
@@ -96,6 +97,7 @@ const claims = new Set<string>()
 
 let state = initialAudibilityState(0)
 let timer: ReturnType<typeof setInterval> | null = null
+let lastTickAt = 0
 // Explicitly over ArrayBuffer: a bare Float32Array widens to ArrayBufferLike,
 // which getFloatTimeDomainData no longer accepts.
 let samples: Float32Array<ArrayBuffer> | null = null
@@ -124,6 +126,9 @@ function tick(): void {
   // A hidden tab throttles this timer to ~1 Hz and may suspend the context on
   // its own; measurements there mean nothing, so treat it as "not playing".
   const visible = typeof document === 'undefined' || !document.hidden
+  // Frozen without being hidden, e.g. the computer slept with the page in view.
+  if (visible && now - lastTickAt >= FREEZE_MS) markAway()
+  lastTickAt = now
   const expectingSound = claims.size > 0 && ctx !== null && visible
 
   const sample: AudibilitySample = {
@@ -173,6 +178,7 @@ function stopListeningForReturn(): void {
 function startMonitor(): void {
   if (timer !== null) return
   state = initialAudibilityState(Date.now())
+  lastTickAt = Date.now()
   timer = setInterval(tick, POLL_MS)
   listenForReturn()
 }
@@ -200,6 +206,14 @@ export function claimPlayback(id: string): void {
 export function releasePlayback(id: string): void {
   claims.delete(id)
   if (claims.size === 0) stopMonitor()
+}
+
+/**
+ * Before starting a sound, or on a tap while a drone plays: replace an output
+ * that may have died during a break. True when the context was replaced.
+ */
+export function renewOutput(): boolean {
+  return renewIfDead(claims)
 }
 
 export function currentAudibilityIssue(): AudibilityIssue | null {

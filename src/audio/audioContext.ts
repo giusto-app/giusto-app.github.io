@@ -13,6 +13,7 @@
 // audible but invisible to the "you won't hear this" banner.
 
 import { configureAudioSession } from './audioSession'
+import { AWAY_MS, channelRate, needsOwnChannel, shouldRenew } from './outputChannel'
 
 // ~186 ms of history at 44.1 kHz — longer than the monitor's poll interval, so
 // consecutive reads overlap and a short metronome click cannot slip between two
@@ -23,9 +24,54 @@ let ctx: AudioContext | null = null
 let output: GainNode | null = null
 let outputAnalyser: AnalyserNode | null = null
 
+const loadedAt = Date.now()
+let channelCount = 0
+let wasAway = false
+let hiddenAt: number | null = null
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      hiddenAt = Date.now()
+    } else {
+      if (hiddenAt !== null && Date.now() - hiddenAt >= AWAY_MS) markAway()
+      hiddenAt = null
+    }
+  })
+}
+
+/** The page was away or frozen: Safari's output may be dead (see outputChannel.ts). */
+export function markAway(): void {
+  if (ctx) wasAway = true
+}
+
+function createContext(): AudioContext {
+  wasAway = false
+  if (!needsOwnChannel()) return new AudioContext()
+  try {
+    return new AudioContext({ sampleRate: channelRate(loadedAt, channelCount++) })
+  } catch {
+    return new AudioContext()
+  }
+}
+
+/**
+ * Replace the context if Safari may have stopped playing it. Call it from a tap
+ * or key press: a new context may only start inside one. `claims` is what is
+ * sounding now. Returns true when the context was replaced.
+ */
+export function renewIfDead(claims: Iterable<string>): boolean {
+  if (!ctx || !needsOwnChannel()) return false
+  if (!shouldRenew({ wasAway, ageS: ctx.currentTime, claims })) return false
+  ctx.close().catch(() => {})
+  ctx = null
+  getAudioContext()
+  return true
+}
+
 export function getAudioContext(): AudioContext {
   if (!ctx || ctx.state === 'closed') {
-    ctx = new AudioContext()
+    ctx = createContext()
     output = null
     outputAnalyser = null
     // Opt out of the iOS ringer switch as early as the context exists.

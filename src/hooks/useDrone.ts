@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
-import { getAudioContext, getOutputNode, resumeAudioContext } from '../audio/audioContext'
-import { claimPlayback, releasePlayback } from '../audio/audibility'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { getAudioContext, getOutputNode, peekAudioContext, resumeAudioContext } from '../audio/audioContext'
+import { claimPlayback, releasePlayback, renewOutput } from '../audio/audibility'
 import {
   pitchClassOctaveToFreq,
   startCelloVoice,
@@ -33,6 +33,15 @@ export interface DroneState {
   soundType: DroneSoundType
 }
 
+type StartArgs = [
+  pitchClass: number,
+  intervals: DroneIntervals,
+  volume: number,
+  concertPitchHz: number,
+  octaveOffset: number,
+  soundType: DroneSoundType,
+]
+
 export { pitchClassOctaveToFreq }
 
 export function useDrone() {
@@ -45,8 +54,14 @@ export function useDrone() {
     soundType: 'sawtooth',
   })
 
+  const activeRef = useRef(false)
+  activeRef.current = state.active
+
   const sourcesRef = useRef<DroneSource[]>([])
   const gainRef    = useRef<GainNode | null>(null)
+  // One claim per drone: the Drone and Practice tabs can both sound.
+  const claimId = `drone:${useId()}`
+  const lastStartRef = useRef<StartArgs | null>(null)
   const fadeOutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // -------------------------------------------------------------------------
@@ -56,24 +71,21 @@ export function useDrone() {
     // A fade-out still pending would otherwise fire later and silence a drone
     // restarted in the meantime.
     clearTimeout(fadeOutRef.current)
-    releasePlayback('drone')
+    releasePlayback(claimId)
     stopDroneSources(sourcesRef.current)
     sourcesRef.current = []
     gainRef.current?.disconnect()
     gainRef.current = null
-  }, [])
+    lastStartRef.current = null
+  }, [claimId])
 
   // -------------------------------------------------------------------------
   // Unified start dispatcher
   // -------------------------------------------------------------------------
-  const startOscillators = useCallback((
-    pitchClass: number,
-    intervals: DroneIntervals,
-    volume: number,
-    concertPitchHz: number,
-    octaveOffset: number,
-    soundType: DroneSoundType,
-  ) => {
+  const startOscillators = useCallback((...args: StartArgs) => {
+    const [pitchClass, intervals, volume, concertPitchHz, octaveOffset, soundType] = args
+    lastStartRef.current = args
+    renewOutput()
     // Shared app-wide context (drone + metronome + chord drone use one clock).
     const ctx = getAudioContext()
     // Started from a tap, so this lands inside the gesture: a context left
@@ -81,7 +93,7 @@ export function useDrone() {
     void resumeAudioContext()
     // From here until stopOscillators, silence on the master bus is a fault
     // worth telling the user about (see audio/audibility.ts).
-    claimPlayback('drone')
+    claimPlayback(claimId)
 
     const masterGain = ctx.createGain()
     if (soundType === 'shruti') {
@@ -119,7 +131,26 @@ export function useDrone() {
       }
       sourcesRef.current.push(...startSawtoothVoices(ctx, masterGain, pitches, concertPitchHz))
     }
-  }, [])
+  }, [claimId])
+
+  // Back from a break with the drone on, Safari may be playing it to nobody.
+  // The first tap or key press moves it to a new output; it cannot be done
+  // sooner, because a new context only starts inside a gesture.
+  useEffect(() => {
+    function revive() {
+      const args = lastStartRef.current
+      const gain = gainRef.current
+      // Fading out already: let it stop.
+      if (!args || !gain || !activeRef.current) return
+      if (!renewOutput() && gain.context === peekAudioContext()) return
+      stopOscillators()
+      startOscillators(...args)
+    }
+    // Not touchend: ending a scroll is not a gesture.
+    const gestures = ['click', 'keydown'] as const
+    for (const g of gestures) window.addEventListener(g, revive, true)
+    return () => { for (const g of gestures) window.removeEventListener(g, revive, true) }
+  }, [stopOscillators, startOscillators])
 
   // -------------------------------------------------------------------------
   // Public callbacks
@@ -128,7 +159,7 @@ export function useDrone() {
     setState(prev => {
       if (prev.active) {
         if (gainRef.current) {
-          gainRef.current.gain.linearRampToValueAtTime(0, getAudioContext().currentTime + 0.08)
+          gainRef.current.gain.linearRampToValueAtTime(0, gainRef.current.context.currentTime + 0.08)
           clearTimeout(fadeOutRef.current)
           fadeOutRef.current = setTimeout(stopOscillators, 100)
         } else {
@@ -168,8 +199,9 @@ export function useDrone() {
   const setVolume = useCallback((volume: number) => {
     setState(prev => {
       if (gainRef.current) {
-        gainRef.current.gain.linearRampToValueAtTime(volume, getAudioContext().currentTime + 0.05)
+        gainRef.current.gain.linearRampToValueAtTime(volume, gainRef.current.context.currentTime + 0.05)
       }
+      if (lastStartRef.current) lastStartRef.current[2] = volume
       return { ...prev, volume }
     })
   }, [])
