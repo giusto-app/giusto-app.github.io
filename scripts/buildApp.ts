@@ -32,8 +32,18 @@ export async function buildApp({
     plugins: [tailwind],
   })
 
-  if (!result.success) {
-    for (const log of result.logs) {
+  // Loaded by URL (useMeasureRecorder.ts), so they need fixed names. IIFE: a
+  // classic worker cannot run a module.
+  const workers = await Bun.build({
+    entrypoints: ['./src/workers/noteDetector.worker.ts', './src/workers/capture.worklet.ts'],
+    outdir: `${outdir}/workers`,
+    minify,
+    format: 'iife',
+  })
+
+  for (const { success, logs } of [result, workers]) {
+    if (success) continue
+    for (const log of logs) {
       console.error(log)
     }
     process.exit(1)

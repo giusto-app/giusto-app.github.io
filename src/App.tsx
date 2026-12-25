@@ -97,7 +97,7 @@ export default function App() {
           />
         </div>
         <div className={activeTab === 'learn'    ? 'block h-full' : 'hidden'}>
-          <LearnTab />
+          <LearnTab concertPitch={concertPitch} />
         </div>
         <div className={activeTab === 'progress' ? 'block h-full' : 'hidden'}>
           <ProgressTab refreshKey={progressRefreshKey} />

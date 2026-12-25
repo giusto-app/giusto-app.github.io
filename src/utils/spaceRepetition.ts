@@ -7,6 +7,8 @@ export interface LearnCard {
   tuneId: string          // tune_folder from catalog
   tuneTitle: string
   sectionLabel: string    // e.g. "Full tune"
+  /** Bars this card covers, for pieces learned by section (memoryPlan.ts). */
+  segment?: { startMeasure: number; endMeasure: number }
   difficulty: number      // 1.0–10.0, starts at 5
   stability: number       // days until 90% recall, starts at 1
   lastReview: string | null  // ISO date "YYYY-MM-DD" or null if never reviewed
@@ -14,14 +16,20 @@ export interface LearnCard {
   reviews: Array<{ date: string; grade: 1 | 2 | 3 | 4; score: number }>
 }
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10)
+/** The player's own calendar day: in UTC, an evening in New York is already tomorrow. */
+function isoDay(d: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+export function todayIso(): string {
+  return isoDay(new Date())
 }
 
 function addDays(days: number): string {
   const d = new Date()
   d.setDate(d.getDate() + days)
-  return d.toISOString().slice(0, 10)
+  return isoDay(d)
 }
 
 export function createCard(tuneId: string, tuneTitle: string, sectionLabel = 'Full tune'): LearnCard {
@@ -83,8 +91,7 @@ export function scheduleNext(card: LearnCard, grade: 1 | 2 | 3 | 4, score: numbe
 
 // Cards due today or overdue, sorted most-overdue first.
 // New cards (never reviewed) are appended at the end.
-export function getDueCards(cards: LearnCard[]): LearnCard[] {
-  const today = todayIso()
+export function getDueCards(cards: LearnCard[], today = todayIso()): LearnCard[] {
   return cards
     .filter(c => c.nextReview <= today)
     .sort((a, b) => {

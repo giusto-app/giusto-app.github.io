@@ -26,6 +26,9 @@ interface LilyScoreProps {
   width?: number
   /** Transpose the rendered score by this many semitones (0 = original key). */
   transposeSemitones?: number
+  /** Render only these bars (1-based, inclusive). */
+  startMeasure?: number
+  endMeasure?: number
   className?: string
   /** Called after each render with the container (for overlays/highlights). */
   onRendered?: (container: HTMLDivElement) => void
@@ -71,7 +74,7 @@ function renderWorker(): LilyRenderWorker | null {
   return sharedWorker
 }
 
-export default function LilyScore({ source, scoreIndex, title, width = 720, transposeSemitones = 0, className, onRendered, onTimeMap, split = false }: LilyScoreProps) {
+export default function LilyScore({ source, scoreIndex, title, width = 720, transposeSemitones = 0, startMeasure, endMeasure, className, onRendered, onTimeMap, split = false }: LilyScoreProps) {
   const ref = useRef<HTMLDivElement>(null)
   // The score is drawn in the app's theme, and redrawn when it switches.
   const theme: 'light' | 'dark' = useLightTheme() ? 'light' : 'dark'
@@ -84,7 +87,12 @@ export default function LilyScore({ source, scoreIndex, title, width = 720, tran
     const timeMapped = split
       ? (m: SystemTimeMap[]) => { wrapSystems(el); onTimeMap?.(m) }
       : onTimeMap
-    const options = { width, theme, onTimeMap: timeMapped, ...(split ? { split: 'system' as const } : {}) }
+    const options = {
+      width, theme, onTimeMap: timeMapped,
+      ...(startMeasure !== undefined && endMeasure !== undefined
+        ? { measureRange: [startMeasure, endMeasure] as [number, number] }
+        : {}),
+      ...(split ? { split: 'system' as const } : {}) }
     // Drawn in lilyjs's worker, so the page keeps responding while a long score
     // renders; it mounts exactly what renderMusic / renderScore mount. One score
     // block (scoreIndex) is selected, transposed and retitled in the worker.
@@ -103,7 +111,7 @@ export default function LilyScore({ source, scoreIndex, title, width = 720, tran
         el.textContent = 'Score rendering failed'
       })
     return () => { cancelled = true }
-  }, [source, scoreIndex, width, transposeSemitones, onRendered, onTimeMap, theme, split])
+  }, [source, scoreIndex, width, transposeSemitones, startMeasure, endMeasure, onRendered, onTimeMap, theme, split])
 
   // [&_svg]: the fill-the-container scaling must survive lilyjs's async
   // font-ready re-render (which replaces the <svg>), so it lives in CSS

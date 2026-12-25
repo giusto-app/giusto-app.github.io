@@ -151,6 +151,12 @@ body.light .border-gray-500\/60 { border-color: rgba(148, 163, 184, 0.7) !import
    off screen (LilyScore.tsx). */
 .giusto-system { content-visibility: auto; }
 
+/* A note the player did not recall (learn/MemorySession.tsx). */
+.giusto-note-gone,
+.giusto-note-gone * { color: #ef4444 !important; fill: #ef4444 !important; }
+body.light .giusto-note-gone,
+body.light .giusto-note-gone * { color: #dc2626 !important; fill: #dc2626 !important; }
+
 /* ── Sheet music ─────────────────────────────────────────────────────────────
    Tune SVGs draw every notehead, stem, staff line and text with
    fill/stroke="currentColor" (same idea as the music-viewer's var(--lily-note),

@@ -1,108 +1,167 @@
-import { useCallback, useRef, useState } from 'react'
-import { analyzeBuffer, type DetectedNote } from '../utils/audioAnalysis'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { acquireMicSession, releaseMicSession } from '../audio/audioSession'
+import type { DetectedNote } from '../utils/audioAnalysis'
+import { afterCountIn, countInNumber, shouldStop } from '../utils/takeControl'
+import type { FromDetector, ToDetector } from '../workers/takeMessages'
 
-export type MeasureRecorderState = 'idle' | 'recording' | 'analyzing' | 'done' | 'error'
+export type MeasureRecorderState = 'idle' | 'starting' | 'counting' | 'recording' | 'analyzing' | 'done' | 'error'
+
+export interface MeasureRecorderOptions {
+  concertPitchHz?: number
+  /** Recording runs from the tap; notes that end before this are dropped. */
+  countInMs?: number
+  /** Stop after a silence, once something was played. */
+  autoStop?: boolean
+}
 
 export interface MeasureRecorderResult {
   recorderState: MeasureRecorderState
+  /** Seconds left before playing starts, while 'counting'. */
+  countIn: number
+  /** Notes heard so far, while 'recording'. */
+  notesHeard: number
   startRecording: () => Promise<void>
   stopRecording: () => void
   detectedNotes: DetectedNote[]
   errorMessage: string | null
+  /** Back to idle. During a take this throws it away: no result follows. */
   reset: () => void
 }
 
-function chooseMimeType(): string {
-  const candidates = [
-    'audio/webm;codecs=opus',
-    'audio/ogg;codecs=opus',
-    'audio/mp4',
-    'audio/webm',
-  ]
-  return candidates.find(t => MediaRecorder.isTypeSupported(t)) ?? ''
+// Built next to the app by scripts/buildApp.ts.
+const DETECTOR_URL = '/workers/noteDetector.worker.js'
+const CAPTURE_URL = '/workers/capture.worklet.js'
+
+interface Take {
+  worker: Worker
+  stream: MediaStream | null
+  ctx: AudioContext | null
 }
 
-export function useMeasureRecorder(): MeasureRecorderResult {
+/**
+ * Records a take and names its notes. The microphone streams to a worker that
+ * detects notes as they are played, so nothing is left to compute at the end
+ * and the page never blocks.
+ */
+export function useMeasureRecorder({
+  concertPitchHz = 440, countInMs = 0, autoStop = false,
+}: MeasureRecorderOptions = {}): MeasureRecorderResult {
   const [recorderState, setRecorderState] = useState<MeasureRecorderState>('idle')
+  const [countIn, setCountIn] = useState(0)
+  const [notesHeard, setNotesHeard] = useState(0)
   const [detectedNotes, setDetectedNotes] = useState<DetectedNote[]>([])
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
-  const streamRef = useRef<MediaStream | null>(null)
-  const chunksRef = useRef<Blob[]>([])
+  // The take in progress. Anything that arrives for another one is ignored.
+  const takeRef = useRef<Take | null>(null)
 
-  const cleanup = useCallback(() => {
-    mediaRecorderRef.current = null
-    streamRef.current?.getTracks().forEach(t => t.stop())
-    streamRef.current = null
-    chunksRef.current = []
+  const closeMic = useCallback((take: Take) => {
+    if (!take.stream && !take.ctx) return
+    take.stream?.getTracks().forEach(t => t.stop())
+    take.ctx?.close().catch(() => {})
+    take.stream = null
+    take.ctx = null
   }, [])
 
-  const startRecording = useCallback(async () => {
-    try {
-      setErrorMessage(null)
-      setDetectedNotes([])
-      chunksRef.current = []
+  const endTake = useCallback(() => {
+    const take = takeRef.current
+    if (!take) return
+    takeRef.current = null
+    closeMic(take)
+    take.worker.terminate()
+    releaseMicSession()
+  }, [closeMic])
 
+  const stopRecording = useCallback(() => {
+    const take = takeRef.current
+    if (!take?.ctx) return
+    closeMic(take)
+    take.worker.postMessage({ type: 'finish' } satisfies ToDetector)
+    setRecorderState('analyzing')
+  }, [closeMic])
+
+  const startRecording = useCallback(async () => {
+    endTake()
+    setErrorMessage(null)
+    setDetectedNotes([])
+    setNotesHeard(0)
+    setCountIn(countInNumber(0, countInMs))
+    setRecorderState('starting')
+
+    const fail = (message: string) => {
+      endTake()
+      setErrorMessage(message)
+      setRecorderState('error')
+    }
+
+    let take: Take
+    try {
+      take = { worker: new Worker(DETECTOR_URL), stream: null, ctx: null }
+    } catch {
+      setErrorMessage('This browser cannot analyze a recording.')
+      setRecorderState('error')
+      return
+    }
+    takeRef.current = take
+    acquireMicSession()
+    const current = () => takeRef.current === take
+
+    take.worker.onerror = () => { if (current()) fail('Could not analyze the recording. Reload the page and try again.') }
+    take.worker.onmessage = ({ data }: MessageEvent<FromDetector>) => {
+      if (!current()) return
+      if (data.type === 'notes') {
+        endTake()
+        setDetectedNotes(afterCountIn(data.notes, countInMs))
+        setRecorderState('done')
+        return
+      }
+      // Progress still in flight when the take was stopped.
+      if (!take.ctx) return
+      const left = countInNumber(data.elapsedMs, countInMs)
+      setCountIn(left)
+      setNotesHeard(data.noteCount)
+      setRecorderState(left > 0 ? 'counting' : 'recording')
+      if (autoStop && shouldStop(data, countInMs)) stopRecording()
+    }
+
+    try {
+      // Created before the first await, while the tap still counts as a gesture.
+      const ctx = new AudioContext()
+      take.ctx = ctx
+      const resumed = ctx.resume()
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       })
-      streamRef.current = stream
+      if (!current()) { stream.getTracks().forEach(t => t.stop()); return }
+      take.stream = stream
+      await Promise.all([resumed, ctx.audioWorklet.addModule(CAPTURE_URL)])
+      if (!current()) return
 
-      const mimeType = chooseMimeType()
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
-      mediaRecorderRef.current = recorder
-
-      recorder.ondataavailable = (e: BlobEvent) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data)
-      }
-
-      recorder.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: mimeType || 'audio/webm' })
-        cleanup()
-        setRecorderState('analyzing')
-        try {
-          const arrayBuffer = await blob.arrayBuffer()
-          const audioCtx = new AudioContext()
-          const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer)
-          await audioCtx.close()
-          const notes = analyzeBuffer(audioBuffer)
-          setDetectedNotes(notes)
-          setRecorderState('done')
-        } catch (err) {
-          setErrorMessage('Could not analyze recording: ' + String(err))
-          setRecorderState('error')
-        }
-      }
-
-      recorder.start()
-      setRecorderState('recording')
+      const capture = new AudioWorkletNode(ctx, 'capture')
+      const { port1, port2 } = new MessageChannel()
+      take.worker.postMessage(
+        { type: 'start', sampleRate: ctx.sampleRate, concertPitchHz, port: port1 } satisfies ToDetector, [port1])
+      capture.port.postMessage(port2, [port2])
+      ctx.createMediaStreamSource(stream).connect(capture)
+      // Safari only runs nodes that lead to the output. This one outputs silence.
+      capture.connect(ctx.destination)
+      setRecorderState(countInMs > 0 ? 'counting' : 'recording')
     } catch (err) {
-      cleanup()
-      const msg =
-        err instanceof DOMException && err.name === 'NotAllowedError'
-          ? 'Microphone access denied. Please allow access and try again.'
-          : 'Could not access microphone. Check your device settings.'
-      setErrorMessage(msg)
-      setRecorderState('error')
+      if (!current()) return
+      fail(err instanceof DOMException && err.name === 'NotAllowedError'
+        ? 'Microphone access denied. Please allow access and try again.'
+        : 'Could not access microphone. Check your device settings.')
     }
-  }, [cleanup])
-
-  const stopRecording = useCallback(() => {
-    if (mediaRecorderRef.current?.state === 'recording') {
-      mediaRecorderRef.current.stop()
-    }
-  }, [])
+  }, [autoStop, concertPitchHz, countInMs, endTake, stopRecording])
 
   const reset = useCallback(() => {
-    if (mediaRecorderRef.current?.state === 'recording') {
-      mediaRecorderRef.current.stop()
-    }
-    cleanup()
+    endTake()
     setRecorderState('idle')
     setDetectedNotes([])
     setErrorMessage(null)
-  }, [cleanup])
+  }, [endTake])
 
-  return { recorderState, startRecording, stopRecording, detectedNotes, errorMessage, reset }
+  useEffect(() => endTake, [endTake])
+
+  return { recorderState, countIn, notesHeard, startRecording, stopRecording, detectedNotes, errorMessage, reset }
 }

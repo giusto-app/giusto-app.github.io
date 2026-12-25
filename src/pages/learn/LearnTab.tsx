@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLearnQueue } from '../../hooks/useLearnQueue'
 import { useTuneCatalog, type TuneCatalogEntry, notesUrl, type TuneNote } from '../../hooks/useTuneCatalog'
-import { type LearnCard, daysUntilReview } from '../../utils/spaceRepetition'
+import { MEMORY_PIECES, type MemoryPiece } from '../../utils/memoryPieces'
+import { planPiece, todaySession } from '../../utils/memoryPlan'
+import { type LearnCard, daysUntilReview, getDueCards, todayIso } from '../../utils/spaceRepetition'
 import QueueCard from './QueueCard'
 import TuneBrowser from './TuneBrowser'
 import TuneDetail from './TuneDetail'
 import PracticeView from './PracticeView'
+import MemoryPieceView from './MemoryPieceView'
 
-type LearnView = 'queue' | 'browse' | 'detail' | 'practice'
+type LearnView = 'queue' | 'browse' | 'detail' | 'practice' | 'memory'
 
 // URL hash for a tune detail view — mirrors the lilyJS music-viewer:
 //   #tune/{genre_folder}/{tune_folder}   e.g. #tune/Classical/bach_violin_sonata_1_Presto
@@ -23,10 +26,20 @@ function tuneFromHash(hash: string, tunes: TuneCatalogEntry[]): TuneCatalogEntry
   return tunes.find(t => t.genre_folder === genre && t.tune_folder === folder) ?? null
 }
 
-export default function LearnTab() {
-  const { dueCards, allCards, addTune, removeCard, submitGrade, isAdded } = useLearnQueue()
+/** #learn/<piece id>: a piece learned from memory, section by section. */
+function pieceFromHash(hash: string): MemoryPiece | null {
+  return MEMORY_PIECES.find(p => hash === `#learn/${p.id}`) ?? null
+}
+
+export default function LearnTab({ concertPitch }: { concertPitch: number }) {
+  const { allCards: everyCard, addTune, removeCard, submitGrade } = useLearnQueue()
+  // Cards of a memorized piece have their own screens; the queue is for whole tunes.
+  const allCards = useMemo(() => everyCard.filter(c => !c.segment), [everyCard])
+  const dueCards = useMemo(() => getDueCards(allCards), [allCards])
+  const isAdded = (tuneId: string) => allCards.some(c => c.tuneId === tuneId)
   const { tunes } = useTuneCatalog()
   const [view, setView] = useState<LearnView>('queue')
+  const [memoryPiece, setMemoryPiece] = useState<MemoryPiece | null>(null)
   const [selectedTune, setSelectedTune] = useState<TuneCatalogEntry | null>(null)
   const [selectedCard, setSelectedCard] = useState<LearnCard | null>(null)
   const [tuneNotes, setTuneNotes] = useState<TuneNote[]>([])
@@ -36,9 +49,17 @@ export default function LearnTab() {
   // Opening a tune sets #tune/<genre>/<folder>; reacting to hash changes lets
   // deep links and the browser back button drive the detail view.
   useEffect(() => {
-    function syncFromHash() {
+    function syncFromHash(event?: HashChangeEvent) {
+      const piece = pieceFromHash(window.location.hash)
       const tune = tuneFromHash(window.location.hash, tunes)
-      if (tune) {
+      if (piece) {
+        setMemoryPiece(piece)
+        setView('memory')
+      } else if (event && window.location.hash === '#learn' && pieceFromHash(new URL(event.oldURL).hash)) {
+        // The browser's back button, or a second tap on Learn. Coming from
+        // another tab instead leaves the piece as it was.
+        setView('queue')
+      } else if (tune) {
         setSelectedTune(tune)
         setView('detail')
       } else if (window.location.hash.startsWith('#tune/')) {
@@ -52,6 +73,17 @@ export default function LearnTab() {
     window.addEventListener('hashchange', syncFromHash)
     return () => window.removeEventListener('hashchange', syncFromHash)
   }, [tunes])
+
+  function openPiece(piece: MemoryPiece) {
+    setMemoryPiece(piece)
+    setView('memory')
+    window.location.hash = `#learn/${piece.id}`
+  }
+
+  function closePiece() {
+    setView('queue')
+    history.replaceState(null, '', `${window.location.pathname}${window.location.search}#learn`)
+  }
 
   function openDetail(tune: TuneCatalogEntry) {
     setSelectedTune(tune)
@@ -89,6 +121,20 @@ export default function LearnTab() {
     setView('queue')
     setSelectedCard(null)
     setSelectedTune(null)
+  }
+
+  // ── A piece learned from memory ────────────────────────────────────────────
+  if (view === 'memory' && memoryPiece) {
+    return (
+      <MemoryPieceView
+        key={memoryPiece.id}
+        piece={memoryPiece}
+        cards={everyCard}
+        concertPitch={concertPitch}
+        onGrade={submitGrade}
+        onBack={closePiece}
+      />
+    )
   }
 
   // ── Browse view ────────────────────────────────────────────────────────────
@@ -159,6 +205,13 @@ export default function LearnTab() {
           Learn
         </h1>
       </header>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-xs font-semibold tracking-widest uppercase text-[color:var(--neu-fg2)]">From memory</h2>
+        {MEMORY_PIECES.map(piece => (
+          <PieceTile key={piece.id} piece={piece} cards={everyCard} onPress={() => openPiece(piece)} />
+        ))}
+      </section>
 
       {allCards.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-5 text-center px-6">
@@ -237,6 +290,22 @@ export default function LearnTab() {
         </div>
       )}
     </div>
+  )
+}
+
+function PieceTile({ piece, cards, onPress }: { piece: MemoryPiece; cards: LearnCard[]; onPress: () => void }) {
+  const { due, fresh } = todaySession(planPiece(piece), cards, todayIso())
+  const waiting = [due.length > 0 && `${due.length} due`, fresh.length > 0 && `${fresh.length} new`].filter(Boolean).join(' · ')
+  return (
+    <button onClick={onPress} className="neu-surface rounded-2xl px-4 py-3 w-full text-left flex items-center gap-3">
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-semibold text-[color:var(--neu-fg)]">{piece.title}</span>
+        <span className="block text-xs text-[color:var(--neu-fg2)]">{piece.composer} · {piece.sections.length} sections</span>
+      </span>
+      <span className={`shrink-0 text-xs font-medium ${due.length > 0 ? 'text-amber-400' : 'text-[color:var(--neu-fg2)]'}`}>
+        {waiting || 'Done for today'}
+      </span>
+    </button>
   )
 }
 
